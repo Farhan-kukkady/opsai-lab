@@ -43,12 +43,13 @@ function writeLocal<T>(key: string, items: T[]): void {
 // ── JOBS (Tool 1 & Tool 2) ────────────────────────────────────────────────────
 
 export function subscribeJobs(
-  userId: string,
+  _userId: string,
   onData: (jobs: MisJob[]) => void,
   onError?: (err: Error) => void,
 ): () => void {
   if (isFirebaseConfigured && db) {
-    const q = query(collection(db, 'jobs'), where('userId', '==', userId));
+    // Shared workspace: load all MIS jobs regardless of which visitor/session created them
+    const q = collection(db, 'jobs');
     return onSnapshot(
       q,
       (snap) => {
@@ -66,7 +67,7 @@ export function subscribeJobs(
 
   const emit = () => {
     const all = readLocal<MisJob>(LOCAL_JOBS_KEY);
-    onData(all.filter((j) => j.userId === userId).sort((a, b) => b.createdAt - a.createdAt));
+    onData([...all].sort((a, b) => b.createdAt - a.createdAt));
   };
   emit();
   listeners.add(emit);
@@ -157,12 +158,13 @@ export async function seedSampleJobs(userId: string): Promise<number> {
 // ── LEADS (Tool 4) ────────────────────────────────────────────────────────────
 
 export function subscribeLeads(
-  userId: string,
+  _userId: string,
   onData: (leads: CapturedLead[]) => void,
   onError?: (err: Error) => void,
 ): () => void {
   if (isFirebaseConfigured && db) {
-    const q = query(collection(db, 'leads'), where('userId', '==', userId));
+    // Shared CRM workspace: load all captured leads across all visitors & sessions
+    const q = collection(db, 'leads');
     return onSnapshot(
       q,
       (snap) => {
@@ -180,7 +182,7 @@ export function subscribeLeads(
 
   const emit = () => {
     const all = readLocal<CapturedLead>(LOCAL_LEADS_KEY);
-    onData(all.filter((l) => l.userId === userId).sort((a, b) => b.createdAt - a.createdAt));
+    onData([...all].sort((a, b) => b.createdAt - a.createdAt));
   };
   emit();
   listeners.add(emit);
@@ -205,12 +207,14 @@ export async function ensureGoogleAuthLead(params: {
   email: string;
 }): Promise<void> {
   if (!params.email) return;
+  const normalizedEmail = params.email.trim().toLowerCase();
 
   if (isFirebaseConfigured && db) {
-    const q = query(collection(db, 'leads'), where('userId', '==', params.userId));
+    // Deduplicate Google Sign-In leads by email across the shared CRM workspace
+    const q = query(collection(db, 'leads'), where('sourceTool', '==', 'Google Sign-In Auth'));
     const snap = await getDocs(q);
     const alreadyCaptured = snap.docs.some(
-      (d) => (d.data() as Partial<CapturedLead>).sourceTool === 'Google Sign-In Auth',
+      (d) => ((d.data() as Partial<CapturedLead>).email || '').trim().toLowerCase() === normalizedEmail,
     );
     if (alreadyCaptured) return;
 
@@ -230,7 +234,9 @@ export async function ensureGoogleAuthLead(params: {
 
   const all = readLocal<CapturedLead>(LOCAL_LEADS_KEY);
   const exists = all.some(
-    (l) => l.userId === params.userId && l.sourceTool === 'Google Sign-In Auth',
+    (l) =>
+      (l.email || '').trim().toLowerCase() === normalizedEmail &&
+      l.sourceTool === 'Google Sign-In Auth',
   );
   if (!exists) {
     await createLead({
