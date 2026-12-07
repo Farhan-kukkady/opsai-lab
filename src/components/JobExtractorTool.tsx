@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sparkles,
   Plus,
@@ -18,6 +18,7 @@ import { createJobsBatch, removeJob, seedSampleJobs, updateJobStatus } from '@/l
 interface JobExtractorToolProps {
   userId: string;
   jobs: MisJob[];
+  prefillInquiry?: { text: string; key: number } | null;
 }
 
 const STATUSES: JobStatus[] = ['Pending', 'Prepress', 'In Production', 'Quality Check', 'Dispatched'];
@@ -37,7 +38,7 @@ function createEmptyDraft(): ExtractedJobDraft {
   };
 }
 
-export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps) {
+export default function JobExtractorTool({ userId, jobs, prefillInquiry }: JobExtractorToolProps) {
   const [rawText, setRawText] = useState(SAMPLE_RFQS[0].text);
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -46,6 +47,13 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [items, setItems] = useState<ExtractedJobDraft[]>([createEmptyDraft()]);
   const [aiPopulated, setAiPopulated] = useState(false);
+
+  useEffect(() => {
+    if (prefillInquiry?.text) {
+      setRawText(prefillInquiry.text);
+      setSavedNotice('Loaded lead conversation into Tool 1 — click "Auto-Fill CRM Form with Nova AI" to extract!');
+    }
+  }, [prefillInquiry]);
 
   const handleExtract = async () => {
     setError(null);

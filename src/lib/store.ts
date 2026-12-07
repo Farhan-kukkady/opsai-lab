@@ -12,7 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
-import { CapturedLead, ChatTurn, JobStatus, MisJob } from './types';
+import { CapturedLead, ChatTurn, JobStatus, LeadStatus, MisJob } from './types';
 import { createSeedJobs } from './sampleData';
 
 const LOCAL_JOBS_KEY = 'opsai_demo_jobs_v1';
@@ -245,6 +245,19 @@ export async function ensureGoogleAuthLead(params: {
       createdAt: Date.now(),
     });
   }
+}
+
+export async function updateLeadStatus(leadId: string, status: LeadStatus): Promise<void> {
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'leads', leadId), { status });
+    return;
+  }
+
+  const all = readLocal<CapturedLead>(LOCAL_LEADS_KEY);
+  writeLocal(
+    LOCAL_LEADS_KEY,
+    all.map((l) => (l.id === leadId ? { ...l, status } : l)),
+  );
 }
 
 export async function removeLead(leadId: string): Promise<void> {

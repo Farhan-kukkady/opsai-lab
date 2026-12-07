@@ -17,6 +17,7 @@ import JobExtractorTool from '@/components/JobExtractorTool';
 import AnalyticsTool from '@/components/AnalyticsTool';
 import SopCopilotTool from '@/components/SopCopilotTool';
 import LeadStudioTool from '@/components/LeadStudioTool';
+import CrmHubTool from '@/components/CrmHubTool';
 
 interface ActiveSession {
   uid: string;
@@ -29,6 +30,7 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('extractor');
   const [jobs, setJobs] = useState<MisJob[]>([]);
   const [leads, setLeads] = useState<CapturedLead[]>([]);
+  const [prefillInquiry, setPrefillInquiry] = useState<{ text: string; key: number } | null>(null);
 
   useEffect(() => {
     if (isFirebaseConfigured && auth) {
@@ -107,6 +109,12 @@ export default function HomePage() {
     }
   };
 
+  const handleConvertLeadToOrder = (lead: CapturedLead) => {
+    const text = `Client: ${lead.name} (${lead.company || 'Website Lead'}, Email: ${lead.email}${lead.phone ? `, Phone: ${lead.phone}` : ''})\nInquiry Details: ${lead.transcript || lead.intentSummary}`;
+    setPrefillInquiry({ text, key: Date.now() });
+    setActiveTab('extractor');
+  };
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slatebg-950 flex items-center justify-center text-slate-400 text-sm">
@@ -132,7 +140,11 @@ export default function HomePage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {activeTab === 'extractor' && (
-          <JobExtractorTool userId={session.uid} jobs={jobs} />
+          <JobExtractorTool
+            userId={session.uid}
+            jobs={jobs}
+            prefillInquiry={prefillInquiry}
+          />
         )}
         {activeTab === 'analytics' && (
           <AnalyticsTool userId={session.uid} jobs={jobs} />
@@ -140,6 +152,13 @@ export default function HomePage() {
         {activeTab === 'sop' && <SopCopilotTool userId={session.uid} />}
         {activeTab === 'leads' && (
           <LeadStudioTool userId={session.uid} leads={leads} />
+        )}
+        {activeTab === 'crm' && (
+          <CrmHubTool
+            leads={leads}
+            jobs={jobs}
+            onConvertLeadToOrder={handleConvertLeadToOrder}
+          />
         )}
       </main>
     </div>

@@ -47,6 +47,8 @@ export interface ChatTurn {
   timestamp: number;
 }
 
+export type LeadStatus = 'New' | 'Contacted' | 'Quoted' | 'Won';
+
 export interface CapturedLead {
   id: string;
   userId: string;
@@ -57,6 +59,7 @@ export interface CapturedLead {
   intentSummary: string;
   sourceTool: string;
   transcript: string;
+  status?: LeadStatus;
   createdAt: number;
 }
 

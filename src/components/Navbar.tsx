@@ -6,13 +6,14 @@ import {
   BarChart3,
   BookCheck,
   Users,
+  Table2,
   Sparkles,
   LogOut,
   Database,
 } from 'lucide-react';
 import { isFirebaseConfigured } from '@/lib/firebase';
 
-export type ActiveTab = 'extractor' | 'analytics' | 'sop' | 'leads';
+export type ActiveTab = 'extractor' | 'analytics' | 'sop' | 'leads' | 'crm';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -27,7 +28,8 @@ const TABS: Array<{ id: ActiveTab; label: string; shortLabel: string; icon: Reac
   { id: 'extractor', label: '1. Order Extractor', shortLabel: 'Extractor', icon: FileSpreadsheet },
   { id: 'analytics', label: '2. Ask Your Data', shortLabel: 'Analytics', icon: BarChart3 },
   { id: 'sop', label: '3. Manual Copilot', shortLabel: 'Manual AI', icon: BookCheck },
-  { id: 'leads', label: '4. Lead Chatbot & CRM', shortLabel: 'Leads', icon: Users },
+  { id: 'leads', label: '4. Lead Chatbot & CRM', shortLabel: 'Leads Chat', icon: Users },
+  { id: 'crm', label: '5. CRM Hub (Tables)', shortLabel: 'CRM Hub', icon: Table2 },
 ];
 
 export default function Navbar({
@@ -89,7 +91,11 @@ export default function Navbar({
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             const badge =
-              tab.id === 'extractor' ? jobCount : tab.id === 'leads' ? leadCount : null;
+              tab.id === 'extractor'
+                ? jobCount
+                : tab.id === 'leads' || tab.id === 'crm'
+                  ? leadCount
+                  : null;
 
             return (
               <button
