@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-slatebg-950 text-slate-100 antialiased;
+  }
+}
+
+.glass-card {
+  @apply bg-slatebg-900/80 border border-white/10 backdrop-blur-xl rounded-2xl;
+}
