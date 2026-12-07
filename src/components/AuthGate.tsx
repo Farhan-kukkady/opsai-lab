@@ -50,7 +50,7 @@ export default function AuthGate({ onGoogleLogin, onGuestLogin }: AuthGateProps)
         <div className="lg:col-span-7 space-y-6">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/25 text-blue-300 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" />
-            Next.js + Firebase + Gemini 3.5 AI Suite
+            Next.js + Firebase + Nova AI Suite
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
@@ -151,7 +151,7 @@ export default function AuthGate({ onGoogleLogin, onGuestLogin }: AuthGateProps)
             </div>
 
             <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-              Protected by user-scoped Firestore Security Rules. Gemini API calls run exclusively on the server.
+              Protected by user-scoped Firestore Security Rules. Nova AI calls run exclusively on the server.
             </p>
           </div>
         </div>

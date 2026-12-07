@@ -146,7 +146,7 @@ export default function AnalyticsTool({ userId, jobs }: AnalyticsToolProps) {
           <div>
             <h2 className="text-lg font-bold text-white">&ldquo;Ask Your Data&rdquo; — Natural-Language MIS Charts</h2>
             <p className="text-xs text-slate-400 mt-1">
-              Ask any question across your <strong className="text-slate-200">{jobs.length} live MIS jobs</strong>. Gemini selects the best Chart.js visualization and computes exact aggregates.
+              Ask any question across your <strong className="text-slate-200">{jobs.length} live MIS jobs</strong>. Nova AI selects the best Chart.js visualization and computes exact aggregates.
             </p>
           </div>
           {jobs.length === 0 && (
@@ -211,7 +211,7 @@ export default function AnalyticsTool({ userId, jobs }: AnalyticsToolProps) {
             <BarChart3 className="w-9 h-9 text-cyan-400/50 mb-3" />
             <p className="text-sm font-medium text-slate-300">Ready to analyze your live database</p>
             <p className="text-xs text-slate-500 max-w-md mt-1">
-              Click any sample question above (or type your own) and Gemini will render the optimal chart automatically.
+              Click any sample question above (or type your own) and Nova AI will render the optimal chart automatically.
             </p>
           </div>
         ) : (

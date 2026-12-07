@@ -9,10 +9,11 @@ import {
   CheckCircle2,
   Loader2,
   Database,
+  RotateCcw,
 } from 'lucide-react';
 import { ExtractedJobDraft, JobStatus, MisJob } from '@/lib/types';
 import { SAMPLE_RFQS } from '@/lib/sampleData';
-import { createJob, removeJob, seedSampleJobs, updateJobStatus } from '@/lib/store';
+import { createJobsBatch, removeJob, seedSampleJobs, updateJobStatus } from '@/lib/store';
 
 interface JobExtractorToolProps {
   userId: string;
@@ -21,6 +22,21 @@ interface JobExtractorToolProps {
 
 const STATUSES: JobStatus[] = ['Pending', 'Prepress', 'In Production', 'Quality Check', 'Dispatched'];
 
+function createEmptyDraft(): ExtractedJobDraft {
+  return {
+    clientName: '',
+    productType: '',
+    substrate: '',
+    quantity: 1000,
+    colors: '',
+    finishes: '',
+    targetDeliveryDays: 10,
+    estimatedRevenueAed: 5000,
+    missingDetails: [],
+    notes: '',
+  };
+}
+
 export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps) {
   const [rawText, setRawText] = useState(SAMPLE_RFQS[0].text);
   const [extracting, setExtracting] = useState(false);
@@ -28,7 +44,8 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
   const [seeding, setSeeding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [draft, setDraft] = useState<ExtractedJobDraft | null>(null);
+  const [items, setItems] = useState<ExtractedJobDraft[]>([createEmptyDraft()]);
+  const [aiPopulated, setAiPopulated] = useState(false);
 
   const handleExtract = async () => {
     setError(null);
@@ -42,7 +59,14 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Extraction failed');
-      setDraft(data.draft);
+      const extracted = Array.isArray(data.items) && data.items.length > 0
+        ? (data.items as ExtractedJobDraft[])
+        : [createEmptyDraft()];
+      setItems(extracted);
+      setAiPopulated(true);
+      setSavedNotice(
+        `Nova AI filled ${extracted.length} product ${extracted.length === 1 ? 'order' : 'orders'} in the CRM form — review or edit before saving.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not extract order.');
     } finally {
@@ -50,32 +74,73 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
     }
   };
 
-  const handleSaveJob = async (e: React.FormEvent) => {
+  const updateItemField = <K extends keyof ExtractedJobDraft>(
+    index: number,
+    field: K,
+    value: ExtractedJobDraft[K],
+  ) => {
+    setItems((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item)),
+    );
+  };
+
+  const addProductLine = () => {
+    const sharedClient = items[0]?.clientName || '';
+    setItems((prev) => [...prev, { ...createEmptyDraft(), clientName: sharedClient }]);
+  };
+
+  const removeProductLine = (index: number) => {
+    if (items.length <= 1) return;
+    setItems((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const resetForm = () => {
+    setItems([createEmptyDraft()]);
+    setAiPopulated(false);
+    setError(null);
+    setSavedNotice(null);
+  };
+
+  const handleSaveJobs = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft) return;
+    const validItems = items.filter(
+      (item) => item.clientName.trim().length > 0 || item.productType.trim().length > 0,
+    );
+    if (validItems.length === 0) {
+      setError('Please enter at least a Client Name or Product Type before saving.');
+      return;
+    }
+
     setSaving(true);
     setError(null);
+    setSavedNotice(null);
     try {
-      await createJob({
+      const now = Date.now();
+      const payloads: Array<Omit<MisJob, 'id'>> = validItems.map((item, idx) => ({
         userId,
-        clientName: draft.clientName || 'Unknown Client',
-        productType: draft.productType || 'Custom Packaging',
-        substrate: draft.substrate || 'TBD',
-        quantity: Number(draft.quantity) || 1000,
-        colors: draft.colors || 'CMYK',
-        finishes: draft.finishes || 'Standard',
-        targetDeliveryDays: Number(draft.targetDeliveryDays) || 10,
-        estimatedRevenueAed: Number(draft.estimatedRevenueAed) || 5000,
+        clientName: item.clientName.trim() || 'Direct CRM Entry',
+        productType: item.productType.trim() || 'Custom Packaging',
+        substrate: item.substrate.trim() || 'TBD',
+        quantity: Number(item.quantity) || 1000,
+        colors: item.colors.trim() || 'CMYK',
+        finishes: item.finishes.trim() || 'Standard',
+        targetDeliveryDays: Number(item.targetDeliveryDays) || 10,
+        estimatedRevenueAed: Number(item.estimatedRevenueAed) || 5000,
         wastePercent: 3.0,
         status: 'Pending',
-        missingDetails: draft.missingDetails || [],
-        notes: draft.notes || '',
-        createdAt: Date.now(),
-      });
-      setDraft(null);
-      setSavedNotice('Job saved to database & synced to MIS table!');
+        missingDetails: item.missingDetails || [],
+        notes: item.notes.trim(),
+        createdAt: now - idx,
+      }));
+
+      const savedCount = await createJobsBatch(payloads);
+      setItems([createEmptyDraft()]);
+      setAiPopulated(false);
+      setSavedNotice(
+        `Saved ${savedCount} ${savedCount === 1 ? 'order' : 'orders'} to your live MIS CRM table!`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save job.');
+      setError(err instanceof Error ? err.message : 'Failed to save order.');
     } finally {
       setSaving(false);
     }
@@ -96,20 +161,17 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
 
   return (
     <div className="space-y-6">
-      {/* Top Grid: Input & Editable Extracted Form */}
-      <div className="grid lg:grid-cols-12 gap-6">
+      {/* Top Grid: AI Intake Left + Always-Open CRM Form Right */}
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Left: Raw Inquiry Paste */}
         <div className="lg:col-span-5 glass-card p-5 sm:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-white">Messy Message &rarr; Order Converter</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Paste any client WhatsApp text or email RFQ. Gemini extracts structured specs into an editable MIS order.
-              </p>
-            </div>
+          <div>
+            <h2 className="text-lg font-bold text-white">Nova AI &rarr; CRM Order Intake</h2>
+            <p className="text-xs text-slate-400 mt-1">
+              Paste any messy client email or WhatsApp text (including multi-product inquiries). Nova AI splits each product straight into the CRM form.
+            </p>
           </div>
 
-          {/* Sample buttons */}
           <div className="space-y-1.5">
             <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
               Try a sample inquiry:
@@ -129,7 +191,7 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
           </div>
 
           <textarea
-            rows={6}
+            rows={7}
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             placeholder="Paste client email or WhatsApp inquiry..."
@@ -145,12 +207,12 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
             {extracting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Extracting Structured Specs...
+                Auto-Filling CRM with Nova AI...
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                Extract Order with Gemini AI
+                Auto-Fill CRM Form with Nova AI
               </>
             )}
           </button>
@@ -170,137 +232,188 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
           )}
         </div>
 
-        {/* Right: Editable Human-in-the-Loop Preview */}
+        {/* Right: Always-Visible CRM Order Form (Supports Manual & Multi-Product AI Fill) */}
         <div className="lg:col-span-7 glass-card p-5 sm:p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-              <h3 className="text-base font-bold text-white">Structured MIS Draft (Human Review)</h3>
-              <p className="text-xs text-slate-400">
-                Verify or edit AI-extracted fields before committing to Cloud Firestore.
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-white">MIS / CRM Order Entry Form</h3>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                    aiPopulated
+                      ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
+                      : 'bg-white/5 border-white/10 text-slate-300'
+                  }`}
+                >
+                  {aiPopulated ? `Nova AI Filled (${items.length})` : 'Manual / Ready'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Type manually anytime or auto-fill with Nova AI — add multiple product lines per inquiry.
               </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={addProductLine}
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-blue-500/20 border border-white/10 text-cyan-300 flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Product
+              </button>
+              <button
+                type="button"
+                onClick={resetForm}
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 flex items-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Clear
+              </button>
             </div>
           </div>
 
-          {!draft ? (
-            <div className="h-64 rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center text-center p-6 text-slate-400">
-              <Sparkles className="w-8 h-8 text-blue-400/50 mb-3" />
-              <p className="text-sm font-medium text-slate-300">No extracted draft yet</p>
-              <p className="text-xs text-slate-500 max-w-sm mt-1">
-                Click &ldquo;Extract Order with Gemini AI&rdquo; on the left to convert raw inquiry text into structured database fields.
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleSaveJob} className="space-y-4">
-              {draft.missingDetails.length > 0 && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs">
-                  <span className="font-semibold">AI Flagged Missing Info: </span>
-                  {draft.missingDetails.join(' • ')}
+          <form onSubmit={handleSaveJobs} className="space-y-5">
+            {items.map((item, idx) => (
+              <div
+                key={idx}
+                className="p-4 rounded-xl bg-slatebg-950/70 border border-white/10 space-y-3.5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
+                    Product Line #{idx + 1}
+                  </span>
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeProductLine(idx)}
+                      className="text-xs text-slate-400 hover:text-rose-400 inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Remove
+                    </button>
+                  )}
                 </div>
-              )}
 
-              <div className="grid sm:grid-cols-2 gap-3.5">
+                {item.missingDetails.length > 0 && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs">
+                    <span className="font-semibold">Nova AI Flagged Missing Info: </span>
+                    {item.missingDetails.join(' • ')}
+                  </div>
+                )}
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Client Name *</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. Mirage Scents LLC"
+                      value={item.clientName}
+                      onChange={(e) => updateItemField(idx, 'clientName', e.target.value)}
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Product Type *</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. Perfume Folding Cartons"
+                      value={item.productType}
+                      onChange={(e) => updateItemField(idx, 'productType', e.target.value)}
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Substrate / Material</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. 350gsm FBB"
+                      value={item.substrate}
+                      onChange={(e) => updateItemField(idx, 'substrate', e.target.value)}
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Quantity</span>
+                    <input
+                      type="number"
+                      value={item.quantity}
+                      onChange={(e) => updateItemField(idx, 'quantity', Number(e.target.value))}
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Colors</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. 4C CMYK + Pantone Gold"
+                      value={item.colors}
+                      onChange={(e) => updateItemField(idx, 'colors', e.target.value)}
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Finishes</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. Matte Lam + Spot UV"
+                      value={item.finishes}
+                      onChange={(e) => updateItemField(idx, 'finishes', e.target.value)}
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Lead Time (Days)</span>
+                    <input
+                      type="number"
+                      value={item.targetDeliveryDays}
+                      onChange={(e) =>
+                        updateItemField(idx, 'targetDeliveryDays', Number(e.target.value))
+                      }
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-slate-400 font-medium">Est. Value (AED)</span>
+                    <input
+                      type="number"
+                      value={item.estimatedRevenueAed}
+                      onChange={(e) =>
+                        updateItemField(idx, 'estimatedRevenueAed', Number(e.target.value))
+                      }
+                      className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                </div>
+
                 <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Client Name</span>
+                  <span className="text-xs text-slate-400 font-medium">Order Notes</span>
                   <input
                     type="text"
-                    value={draft.clientName}
-                    onChange={(e) => setDraft({ ...draft, clientName: e.target.value })}
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Product Type</span>
-                  <input
-                    type="text"
-                    value={draft.productType}
-                    onChange={(e) => setDraft({ ...draft, productType: e.target.value })}
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Substrate / Material</span>
-                  <input
-                    type="text"
-                    value={draft.substrate}
-                    onChange={(e) => setDraft({ ...draft, substrate: e.target.value })}
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Quantity</span>
-                  <input
-                    type="number"
-                    value={draft.quantity}
-                    onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) })}
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Colors</span>
-                  <input
-                    type="text"
-                    value={draft.colors}
-                    onChange={(e) => setDraft({ ...draft, colors: e.target.value })}
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Finishes</span>
-                  <input
-                    type="text"
-                    value={draft.finishes}
-                    onChange={(e) => setDraft({ ...draft, finishes: e.target.value })}
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Lead Time (Days)</span>
-                  <input
-                    type="number"
-                    value={draft.targetDeliveryDays}
-                    onChange={(e) =>
-                      setDraft({ ...draft, targetDeliveryDays: Number(e.target.value) })
-                    }
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs text-slate-400 font-medium">Est. Value (AED)</span>
-                  <input
-                    type="number"
-                    value={draft.estimatedRevenueAed}
-                    onChange={(e) =>
-                      setDraft({ ...draft, estimatedRevenueAed: Number(e.target.value) })
-                    }
-                    className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    placeholder="Delivery instructions or prepress notes..."
+                    value={item.notes}
+                    onChange={(e) => updateItemField(idx, 'notes', e.target.value)}
+                    className="mt-1 w-full rounded-lg bg-slatebg-900 border border-white/10 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                   />
                 </label>
               </div>
+            ))}
 
-              <label className="block">
-                <span className="text-xs text-slate-400 font-medium">AI Notes</span>
-                <input
-                  type="text"
-                  value={draft.notes}
-                  onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-                  className="mt-1 w-full rounded-lg bg-slatebg-950 border border-white/10 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-              >
-                {saving ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Plus className="w-4 h-4" />
-                )}
-                Save Job to Live Database
-              </button>
-            </form>
-          )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              {items.length > 1
+                ? `Save All ${items.length} Orders to Live CRM`
+                : 'Save Order to Live CRM'}
+            </button>
+          </form>
         </div>
       </div>
 
@@ -313,7 +426,7 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
               Live MIS Jobs Table ({jobs.length})
             </h3>
             <p className="text-xs text-slate-400">
-              Real-time database records — change status or delete directly. Used by Tool 2 for AI analytics.
+              Real-time database records — change status or delete directly. Used by Tool 2 for Nova AI analytics.
             </p>
           </div>
           <button
@@ -329,7 +442,7 @@ export default function JobExtractorTool({ userId, jobs }: JobExtractorToolProps
 
         {jobs.length === 0 ? (
           <div className="p-8 text-center border border-dashed border-white/10 rounded-xl text-slate-400 text-sm">
-            No jobs saved yet. Extract one above or click <strong className="text-white">&ldquo;Seed 12 Sample MIS Jobs&rdquo;</strong> to test immediately!
+            No jobs saved yet. Enter one manually, auto-fill with Nova AI above, or click <strong className="text-white">&ldquo;Seed 12 Sample MIS Jobs&rdquo;</strong>!
           </div>
         ) : (
           <div className="overflow-x-auto">

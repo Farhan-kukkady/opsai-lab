@@ -2,6 +2,10 @@ import { MisJob, SopDocument } from './types';
 
 export const SAMPLE_RFQS = [
   {
+    label: 'Multi-Product (Boxes + Bags)',
+    text: 'Hi team, we need 50,000 luxury perfume folding cartons on 350gsm FBB (4C CMYK + Pantone gold, matte lamination + spot UV) AND 20,000 retail paper shopping bags on 250gsm Kraft (2C gold foil + rope handles). Deliver Dubai within 12 days. — Tariq Al Mansoori, Mirage Scents LLC',
+  },
+  {
     label: 'Perfume Boxes (Dubai)',
     text: 'Hi team, need 50,000 luxury perfume folding cartons. Board: 350gsm FBB, 4-color CMYK + 1 Pantone gold + matte lamination & spot UV. Need delivery in Dubai within 10 days. — Tariq Al Mansoori, Mirage Scents LLC',
   },

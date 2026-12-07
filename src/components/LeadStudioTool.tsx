@@ -94,7 +94,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
 
     setSavingLead(true);
     try {
-      // Summarize conversation intent via Gemini before saving lead
+      // Summarize conversation intent via Nova AI before saving lead
       let intentSummary = 'Requested packaging & operations consultation.';
       try {
         const sumRes = await fetch('/api/lead-chat', {
@@ -219,7 +219,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
                 Unlock Unlimited Chat &amp; Save Custom Quote
               </div>
               <p className="text-xs text-slate-300">
-                Drop your contact info below. Gemini will automatically summarize your chat and send the lead straight to the live CRM on the right!
+                Drop your contact info below. Nova AI will automatically summarize your chat and send the lead straight to the live CRM on the right!
               </p>
 
               {leadError && (

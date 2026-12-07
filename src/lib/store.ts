@@ -6,6 +6,7 @@ import {
   doc,
   query,
   where,
+  getDocs,
   onSnapshot,
   setDoc,
   writeBatch,
@@ -82,6 +83,28 @@ export async function createJob(job: Omit<MisJob, 'id'>): Promise<string> {
   const all = readLocal<MisJob>(LOCAL_JOBS_KEY);
   writeLocal(LOCAL_JOBS_KEY, [{ id, ...job }, ...all]);
   return id;
+}
+
+export async function createJobsBatch(jobs: Array<Omit<MisJob, 'id'>>): Promise<number> {
+  if (jobs.length === 0) return 0;
+
+  if (isFirebaseConfigured && db) {
+    const batch = writeBatch(db);
+    for (const item of jobs) {
+      const ref = doc(collection(db, 'jobs'));
+      batch.set(ref, item);
+    }
+    await batch.commit();
+    return jobs.length;
+  }
+
+  const all = readLocal<MisJob>(LOCAL_JOBS_KEY);
+  const created: MisJob[] = jobs.map((item, idx) => ({
+    id: `job_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+    ...item,
+  }));
+  writeLocal(LOCAL_JOBS_KEY, [...created, ...all]);
+  return created.length;
 }
 
 export async function updateJobStatus(jobId: string, status: JobStatus): Promise<void> {
@@ -174,6 +197,54 @@ export async function createLead(lead: Omit<CapturedLead, 'id'>): Promise<string
   const all = readLocal<CapturedLead>(LOCAL_LEADS_KEY);
   writeLocal(LOCAL_LEADS_KEY, [{ id, ...lead }, ...all]);
   return id;
+}
+
+export async function ensureGoogleAuthLead(params: {
+  userId: string;
+  name: string;
+  email: string;
+}): Promise<void> {
+  if (!params.email) return;
+
+  if (isFirebaseConfigured && db) {
+    const q = query(collection(db, 'leads'), where('userId', '==', params.userId));
+    const snap = await getDocs(q);
+    const alreadyCaptured = snap.docs.some(
+      (d) => (d.data() as Partial<CapturedLead>).sourceTool === 'Google Sign-In Auth',
+    );
+    if (alreadyCaptured) return;
+
+    await addDoc(collection(db, 'leads'), {
+      userId: params.userId,
+      name: params.name || 'Google User',
+      email: params.email,
+      phone: '',
+      company: 'Google Account Sign-In',
+      intentSummary: 'Signed in via Google OAuth to explore OpsAI Lab tools.',
+      sourceTool: 'Google Sign-In Auth',
+      transcript: 'Authenticated with Google Sign-In on entry screen.',
+      createdAt: Date.now(),
+    });
+    return;
+  }
+
+  const all = readLocal<CapturedLead>(LOCAL_LEADS_KEY);
+  const exists = all.some(
+    (l) => l.userId === params.userId && l.sourceTool === 'Google Sign-In Auth',
+  );
+  if (!exists) {
+    await createLead({
+      userId: params.userId,
+      name: params.name || 'Google User',
+      email: params.email,
+      phone: '',
+      company: 'Google Account Sign-In',
+      intentSummary: 'Signed in via Google OAuth to explore OpsAI Lab tools.',
+      sourceTool: 'Google Sign-In Auth',
+      transcript: 'Authenticated with Google Sign-In on entry screen.',
+      createdAt: Date.now(),
+    });
+  }
 }
 
 export async function removeLead(leadId: string): Promise<void> {

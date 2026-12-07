@@ -10,7 +10,7 @@ import {
 } from 'firebase/auth';
 import { auth, googleProvider, isFirebaseConfigured } from '@/lib/firebase';
 import { CapturedLead, MisJob } from '@/lib/types';
-import { subscribeJobs, subscribeLeads } from '@/lib/store';
+import { ensureGoogleAuthLead, subscribeJobs, subscribeLeads } from '@/lib/store';
 import AuthGate from '@/components/AuthGate';
 import Navbar, { ActiveTab } from '@/components/Navbar';
 import JobExtractorTool from '@/components/JobExtractorTool';
@@ -40,6 +40,13 @@ export default function HomePage() {
               ? 'Guest Demo User'
               : user.displayName || user.email || 'Signed-in User',
           });
+          if (!user.isAnonymous && user.email) {
+            void ensureGoogleAuthLead({
+              userId: user.uid,
+              name: user.displayName || 'Google User',
+              email: user.email,
+            }).catch((err) => console.warn('[Google Lead Capture]', err));
+          }
         } else {
           setSession(null);
         }
