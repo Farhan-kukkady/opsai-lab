@@ -157,7 +157,7 @@ export default function HomePage() {
           />
         )}
         {activeTab === 'analytics' && (
-          <AnalyticsTool userId={session.uid} jobs={jobs} theme={theme} />
+          <AnalyticsTool userId={session.uid} jobs={jobs} leads={leads} theme={theme} />
         )}
         {activeTab === 'sop' && <SopCopilotTool userId={session.uid} />}
         {activeTab === 'leads' && (

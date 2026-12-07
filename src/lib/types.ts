@@ -31,14 +31,29 @@ export interface ExtractedJobDraft {
   notes: string;
 }
 
+export type SupportedChartType =
+  | 'bar'
+  | 'horizontalBar'
+  | 'line'
+  | 'area'
+  | 'doughnut'
+  | 'pie'
+  | 'polarArea'
+  | 'radar';
+
+export interface ChartDatasetSpec {
+  label: string;
+  values: number[];
+}
+
 export interface ChartAnalysisResult {
-  chartType: 'bar' | 'line' | 'doughnut';
+  chartType: SupportedChartType;
   title: string;
   subtitle: string;
   labels: string[];
-  datasetLabel: string;
-  values: number[];
+  datasets: ChartDatasetSpec[];
   insight: string;
+  recommendedAction?: string;
 }
 
 export interface ChatTurn {
