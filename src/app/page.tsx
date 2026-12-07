@@ -11,6 +11,7 @@ import {
 import { auth, googleProvider, isFirebaseConfigured } from '@/lib/firebase';
 import { CapturedLead, MisJob } from '@/lib/types';
 import { ensureGoogleAuthLead, subscribeJobs, subscribeLeads } from '@/lib/store';
+import { useTheme } from '@/lib/useTheme';
 import AuthGate from '@/components/AuthGate';
 import Navbar, { ActiveTab } from '@/components/Navbar';
 import JobExtractorTool from '@/components/JobExtractorTool';
@@ -25,6 +26,7 @@ interface ActiveSession {
 }
 
 export default function HomePage() {
+  const { theme, toggleTheme } = useTheme();
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('extractor');
@@ -57,7 +59,6 @@ export default function HomePage() {
       return () => unsubscribe();
     }
 
-    // Local demo session fallback when Firebase keys are not configured yet
     const savedLocalUid =
       typeof window !== 'undefined' ? sessionStorage.getItem('opsai_local_uid') : null;
     if (savedLocalUid) {
@@ -117,18 +118,25 @@ export default function HomePage() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slatebg-950 flex items-center justify-center text-slate-400 text-sm">
+      <div className="min-h-screen bg-slate-50 dark:bg-slatebg-950 flex items-center justify-center text-slate-500 dark:text-slate-400 text-sm">
         Initializing OpsAI Lab workspace...
       </div>
     );
   }
 
   if (!session) {
-    return <AuthGate onGoogleLogin={handleGoogleLogin} onGuestLogin={handleGuestLogin} />;
+    return (
+      <AuthGate
+        onGoogleLogin={handleGoogleLogin}
+        onGuestLogin={handleGuestLogin}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   return (
-    <div className="min-h-screen bg-slatebg-950 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-slatebg-950 flex flex-col transition-colors duration-200">
       <Navbar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -136,6 +144,8 @@ export default function HomePage() {
         jobCount={jobs.length}
         leadCount={leads.length}
         onSignOut={handleSignOut}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
@@ -147,7 +157,7 @@ export default function HomePage() {
           />
         )}
         {activeTab === 'analytics' && (
-          <AnalyticsTool userId={session.uid} jobs={jobs} />
+          <AnalyticsTool userId={session.uid} jobs={jobs} theme={theme} />
         )}
         {activeTab === 'sop' && <SopCopilotTool userId={session.uid} />}
         {activeTab === 'leads' && (

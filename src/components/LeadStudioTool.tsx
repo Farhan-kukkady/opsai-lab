@@ -14,7 +14,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { CapturedLead, ChatTurn } from '@/lib/types';
-import { createLead, removeLead } from '@/lib/store';
+import { createLead, removeLead, updateLeadChat } from '@/lib/store';
 
 interface LeadStudioToolProps {
   userId: string;
@@ -34,6 +34,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const [capturedLeadId, setCapturedLeadId] = useState<string | null>(null);
 
   // Lead Gate Form
   const [leadName, setLeadName] = useState('');
@@ -66,10 +67,18 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to reply.');
 
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', text: data.reply, timestamp: Date.now() },
-      ]);
+      const botTurn: ChatTurn = {
+        role: 'assistant',
+        text: data.reply,
+        timestamp: Date.now(),
+      };
+      const fullHistory = [...nextHistory, botTurn];
+      setMessages(fullHistory);
+
+      // Keep Firestore lead chatMessages synced live after unlocking
+      if (isUnlocked && capturedLeadId) {
+        void updateLeadChat(capturedLeadId, fullHistory);
+      }
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -115,7 +124,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
         .map((m) => m.text)
         .join(' | ');
 
-      await createLead({
+      const newLeadId = await createLead({
         userId,
         name: leadName.trim(),
         email: leadEmail.trim(),
@@ -124,9 +133,12 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
         intentSummary,
         sourceTool: 'Soft-Gated Lead Chatbot',
         transcript,
+        chatMessages: messages,
+        status: 'New',
         createdAt: Date.now(),
       });
 
+      setCapturedLeadId(newLeadId);
       setIsUnlocked(true);
       setLeadSavedBanner(true);
       setLeadName('');
@@ -144,20 +156,20 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
     <div className="grid lg:grid-cols-12 gap-6">
       {/* Left: Soft-Gated Visitor Chatbot */}
       <div className="lg:col-span-6 glass-card flex flex-col h-[600px] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-blue-400" />
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               Website Visitor AI Chatbot (Soft Lead Gate)
             </h2>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               {isUnlocked
-                ? 'Unlocked! Full unlimited session active.'
+                ? 'Unlocked! Full chat history is synced live to Firestore.'
                 : `Free preview messages remaining: ${Math.max(0, FREE_TURNS_BEFORE_GATE - userTurnCount)}`}
             </p>
           </div>
           {isUnlocked && (
-            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
               Lead Captured
             </span>
           )}
@@ -173,7 +185,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
                 className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                   m.role === 'user'
                     ? 'bg-blue-600 text-white rounded-br-sm'
-                    : 'bg-slatebg-950 border border-white/10 text-slate-200 rounded-bl-sm'
+                    : 'bg-slate-100 dark:bg-slatebg-950 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 rounded-bl-sm'
                 }`}
               >
                 {m.text}
@@ -191,7 +203,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
                   key={q}
                   type="button"
                   onClick={() => handleSend(q)}
-                  className="text-left text-xs px-3 py-2 rounded-xl bg-white/5 hover:bg-blue-500/20 border border-white/10 text-slate-200"
+                  className="text-left text-xs px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-blue-50 dark:hover:bg-blue-500/20 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200"
                 >
                   {q}
                 </button>
@@ -201,8 +213,8 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
 
           {loading && (
             <div className="flex justify-start">
-              <div className="bg-slatebg-950 border border-white/10 rounded-2xl px-4 py-2.5 text-xs text-slate-400 flex items-center gap-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+              <div className="bg-slate-100 dark:bg-slatebg-950 border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400" />
                 Thinking...
               </div>
             </div>
@@ -212,18 +224,18 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
           {isGateTriggered && (
             <form
               onSubmit={handleUnlockLead}
-              className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-blue-600/20 to-cyan-600/10 border border-blue-500/40 space-y-3"
+              className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-blue-50 to-cyan-50 dark:from-blue-600/20 dark:to-cyan-600/10 border border-blue-200 dark:border-blue-500/40 space-y-3"
             >
-              <div className="flex items-center gap-2 text-white font-bold text-sm">
-                <Lock className="w-4 h-4 text-cyan-400" />
+              <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
+                <Lock className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
                 Unlock Unlimited Chat &amp; Save Custom Quote
               </div>
-              <p className="text-xs text-slate-300">
-                Drop your contact info below. Nova AI will automatically summarize your chat and send the lead straight to the live CRM on the right!
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Drop your contact info below. Nova AI will automatically summarize your chat and save the full conversation to the live CRM!
               </p>
 
               {leadError && (
-                <p className="text-xs text-rose-300">{leadError}</p>
+                <p className="text-xs text-rose-600 dark:text-rose-300">{leadError}</p>
               )}
 
               <div className="grid sm:grid-cols-2 gap-2.5">
@@ -233,7 +245,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
                   value={leadName}
                   onChange={(e) => setLeadName(e.target.value)}
                   placeholder="Your Name *"
-                  className="rounded-lg bg-slatebg-950 border border-white/15 px-3 py-2 text-sm text-white focus:border-blue-400 focus:outline-none"
+                  className="rounded-lg bg-white dark:bg-slatebg-950 border border-slate-300 dark:border-white/15 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
                 />
                 <input
                   type="email"
@@ -241,21 +253,21 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
                   value={leadEmail}
                   onChange={(e) => setLeadEmail(e.target.value)}
                   placeholder="Work Email *"
-                  className="rounded-lg bg-slatebg-950 border border-white/15 px-3 py-2 text-sm text-white focus:border-blue-400 focus:outline-none"
+                  className="rounded-lg bg-white dark:bg-slatebg-950 border border-slate-300 dark:border-white/15 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={leadCompany}
                   onChange={(e) => setLeadCompany(e.target.value)}
                   placeholder="Company (optional)"
-                  className="rounded-lg bg-slatebg-950 border border-white/15 px-3 py-2 text-sm text-white focus:border-blue-400 focus:outline-none"
+                  className="rounded-lg bg-white dark:bg-slatebg-950 border border-slate-300 dark:border-white/15 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
                 />
                 <input
                   type="tel"
                   value={leadPhone}
                   onChange={(e) => setLeadPhone(e.target.value)}
                   placeholder="WhatsApp / Phone (optional)"
-                  className="rounded-lg bg-slatebg-950 border border-white/15 px-3 py-2 text-sm text-white focus:border-blue-400 focus:outline-none"
+                  className="rounded-lg bg-white dark:bg-slatebg-950 border border-slate-300 dark:border-white/15 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
@@ -277,7 +289,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
           )}
         </div>
 
-        <div className="p-3 border-t border-white/10 bg-slatebg-950/60 flex gap-2">
+        <div className="p-3 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slatebg-950/60 flex gap-2">
           <input
             type="text"
             value={input}
@@ -289,7 +301,7 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
                 ? 'Enter your email above to unlock unlimited chat...'
                 : 'Ask a packaging or quote question...'
             }
-            className="flex-1 rounded-xl bg-slatebg-950 border border-white/10 focus:border-blue-500 focus:outline-none px-3.5 py-2.5 text-base sm:text-sm text-white placeholder-slate-500 disabled:opacity-50"
+            className="flex-1 rounded-xl bg-white dark:bg-slatebg-950 border border-slate-300 dark:border-white/10 focus:border-blue-500 focus:outline-none px-3.5 py-2.5 text-base sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 disabled:opacity-50"
           />
           <button
             type="button"
@@ -307,28 +319,30 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
       <div className="lg:col-span-6 glass-card p-5 sm:p-6 flex flex-col h-[600px]">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Users className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               Live Captured Leads Inbox ({leads.length})
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Updates in real time when visitors unlock the chatbot — with AI-summarized buying intent.
             </p>
           </div>
         </div>
 
         {leadSavedBanner && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-200 text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-            <span>New lead captured &amp; summarized into your live database!</span>
+            <span>New lead captured &amp; full chat saved to your live database!</span>
           </div>
         )}
 
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
           {leads.length === 0 ? (
-            <div className="h-full rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center text-center p-6 text-slate-400">
-              <Users className="w-8 h-8 text-emerald-400/40 mb-3" />
-              <p className="text-sm font-medium text-slate-300">No leads captured yet</p>
+            <div className="h-full rounded-xl border border-dashed border-slate-300 dark:border-white/10 flex flex-col items-center justify-center text-center p-6 text-slate-500 dark:text-slate-400">
+              <Users className="w-8 h-8 text-emerald-600/40 dark:text-emerald-400/40 mb-3" />
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                No leads captured yet
+              </p>
               <p className="text-xs text-slate-500 max-w-sm mt-1">
                 Send 2 questions in the chatbot on the left to trigger the soft lead gate, submit a test email, and watch it land here live!
               </p>
@@ -337,13 +351,15 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
             leads.map((lead) => (
               <div
                 key={lead.id}
-                className="p-4 rounded-xl bg-slatebg-950/90 border border-white/10 space-y-2.5"
+                className="p-4 rounded-xl bg-slate-50 dark:bg-slatebg-950/90 border border-slate-200 dark:border-white/10 space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-bold text-white text-sm">{lead.name}</div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
-                      <span className="inline-flex items-center gap-1 text-cyan-300">
+                    <div className="font-bold text-slate-900 dark:text-white text-sm">
+                      {lead.name}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      <span className="inline-flex items-center gap-1 text-cyan-700 dark:text-cyan-300">
                         <Mail className="w-3 h-3" />
                         {lead.email}
                       </span>
@@ -362,21 +378,23 @@ export default function LeadStudioTool({ userId, leads }: LeadStudioToolProps) {
                   <button
                     type="button"
                     onClick={() => removeLead(lead.id)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
                     aria-label="Delete lead"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-slate-200">
-                  <span className="font-semibold text-blue-300">AI Intent Summary: </span>
+                <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 text-xs text-slate-700 dark:text-slate-200">
+                  <span className="font-semibold text-blue-700 dark:text-blue-300">
+                    AI Intent Summary:{' '}
+                  </span>
                   {lead.intentSummary}
                 </div>
 
                 {lead.transcript && (
-                  <p className="text-[11px] text-slate-400 line-clamp-2">
-                    <span className="text-slate-500 font-semibold">Asked: </span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                    <span className="font-semibold">Asked: </span>
                     {lead.transcript}
                   </p>
                 )}

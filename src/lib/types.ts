@@ -59,6 +59,7 @@ export interface CapturedLead {
   intentSummary: string;
   sourceTool: string;
   transcript: string;
+  chatMessages?: ChatTurn[];
   status?: LeadStatus;
   createdAt: number;
 }

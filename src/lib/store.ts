@@ -260,6 +260,32 @@ export async function updateLeadStatus(leadId: string, status: LeadStatus): Prom
   );
 }
 
+export async function updateLeadChat(
+  leadId: string,
+  chatMessages: ChatTurn[],
+): Promise<void> {
+  const transcript = chatMessages
+    .filter((m) => m.role === 'user')
+    .map((m) => m.text)
+    .join(' | ');
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'leads', leadId), {
+      chatMessages: chatMessages.slice(-40),
+      transcript,
+    });
+    return;
+  }
+
+  const all = readLocal<CapturedLead>(LOCAL_LEADS_KEY);
+  writeLocal(
+    LOCAL_LEADS_KEY,
+    all.map((l) =>
+      l.id === leadId ? { ...l, chatMessages: chatMessages.slice(-40), transcript } : l,
+    ),
+  );
+}
+
 export async function removeLead(leadId: string): Promise<void> {
   if (isFirebaseConfigured && db) {
     await deleteDoc(doc(db, 'leads', leadId));
