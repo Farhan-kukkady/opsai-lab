@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { callGemini } from '@/lib/gemini';
+import { callGemini, formatSafeAiError } from '@/lib/gemini';
 
 const EXTRACT_SCHEMA = {
   type: 'object',
@@ -74,9 +74,7 @@ Rules:
     return NextResponse.json({ items });
   } catch (err) {
     console.error('[/api/extract Error]', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to extract order.' },
-      { status: 500 },
-    );
+    const { message, status } = formatSafeAiError(err, 'Failed to extract order.');
+    return NextResponse.json({ error: message }, { status });
   }
 }

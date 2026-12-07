@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { callGemini } from '@/lib/gemini';
+import { callGemini, formatSafeAiError } from '@/lib/gemini';
 import { CapturedLead, MisJob } from '@/lib/types';
 
 const CHART_SCHEMA = {
@@ -128,9 +128,7 @@ DATA ACCURACY RULES:
     });
   } catch (err) {
     console.error('[/api/analyze Error]', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to analyze MIS data.' },
-      { status: 500 },
-    );
+    const { message, status } = formatSafeAiError(err, 'Failed to analyze MIS data.');
+    return NextResponse.json({ error: message }, { status });
   }
 }

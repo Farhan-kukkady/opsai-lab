@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { callGemini } from '@/lib/gemini';
+import { callGemini, formatSafeAiError } from '@/lib/gemini';
 
 const SUMMARY_SCHEMA = {
   type: 'object',
@@ -69,9 +69,7 @@ Keep replies natural, warm, and mobile-friendly.`,
     return NextResponse.json({ reply });
   } catch (err) {
     console.error('[/api/lead-chat Error]', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to process chat.' },
-      { status: 500 },
-    );
+    const { message, status } = formatSafeAiError(err, 'Failed to process chat.');
+    return NextResponse.json({ error: message }, { status });
   }
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
-import { callGemini } from '@/lib/gemini';
+import { callGemini, formatSafeAiError } from '@/lib/gemini';
 
 const DRAFT_SCHEMA = {
   type: 'object',
@@ -105,9 +105,7 @@ Keep the email concise (under 140 words), helpful, and end with a polite questio
     return NextResponse.json({ success: true, sentTo: to });
   } catch (err) {
     console.error('[/api/send-email Error]', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to send email.' },
-      { status: 500 },
-    );
+    const { message, status } = formatSafeAiError(err, 'Failed to send email.');
+    return NextResponse.json({ error: message }, { status });
   }
 }

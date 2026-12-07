@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { callGemini } from '@/lib/gemini';
+import { callGemini, formatSafeAiError } from '@/lib/gemini';
 
 export async function POST(req: NextRequest) {
   try {
@@ -51,9 +51,7 @@ ${documentText.slice(0, 12000)}`,
     return NextResponse.json({ reply });
   } catch (err) {
     console.error('[/api/sop-chat Error]', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to query SOP.' },
-      { status: 500 },
-    );
+    const { message, status } = formatSafeAiError(err, 'Failed to query SOP.');
+    return NextResponse.json({ error: message }, { status });
   }
 }
